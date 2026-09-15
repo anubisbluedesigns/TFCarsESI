@@ -1,6 +1,6 @@
 """Admin-only: open/close survey cycles and regenerate the AI synopsis for a
 closed cycle. Deliberately does not manage the ACCESS table -- that's edited
-directly in Snowflake, see README."""
+directly in Supabase, see README."""
 
 import datetime as dt
 

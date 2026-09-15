@@ -4,9 +4,10 @@ Anonymous, digital employee satisfaction survey for Twin Falls Subaru and
 Twin Falls Chevrolet, plus a leadership dashboard with AI-generated theme
 analysis. Replaces the paper "ANONYMOUS EMPLOYEE SURVEY" form.
 
-Runs as a standalone Streamlit app (not Streamlit-in-Snowflake), because it
-needs Google sign-in for every employee, not just people with Snowflake
-accounts. Snowflake is used only as the database.
+Runs as a standalone Streamlit app because it needs Google sign-in for every
+employee, not accounts on some other identity system. Supabase (Postgres)
+is used as the database, in its own dedicated project separate from the
+Service BDC call queue's Supabase project.
 
 ## How anonymity works
 
@@ -28,22 +29,22 @@ by design.
 
 ## One-time setup
 
-### 1. Snowflake
+### 1. Supabase
 
-Run `sql/schema.sql` as a role with rights to create schemas/tables in your
-target database. Replace `<YOUR_DATABASE>` with the real database name
-first. This also seeds `christian@twinfallscars.com` and
-`rob@twinfallscars.com` as admins on both stores.
-
-Create a service account (user + role) for the app with `SELECT`,
-`INSERT`, `UPDATE` on the `ESI` schema's tables, and note the account
-locator, warehouse, and role name, you'll need these for secrets.
+1. Create a new Supabase project (its own project, separate from the call
+   queue's) at supabase.com/dashboard.
+2. Open the SQL Editor and run `sql/schema.sql`, it creates the `esi`
+   schema, all six tables, and seeds `christian@twinfallscars.com` and
+   `rob@twinfallscars.com` as admins on both stores.
+3. Go to Project Settings -> Database -> Connection string -> URI. Copy it,
+   this is your `database_url` for secrets. Percent-encode any `$`, `%`, or
+   `+` in the password (`$` -> `%24`, `%` -> `%25`, `+` -> `%2B`).
 
 To add more dashboard viewers or admins later, insert rows directly into
-`ESI.ACCESS`, e.g.:
+`esi.access` from the SQL Editor, e.g.:
 
 ```sql
-INSERT INTO ESI.ACCESS (EMAIL, ROLE, STORE) VALUES ('gm@twinfallscars.com', 'viewer', 'subaru');
+INSERT INTO esi.access (email, role, store) VALUES ('gm@twinfallscars.com', 'viewer', 'subaru');
 ```
 
 ### 2. Google OAuth (project "ESI-2026")
@@ -64,7 +65,7 @@ console.
 ### 4. Secrets
 
 Copy `.streamlit/secrets.toml.example` to `.streamlit/secrets.toml` and
-fill in real values (Snowflake service account, Google OAuth client
+fill in real values (Supabase connection string, Google OAuth client
 id/secret, a random `cookie_secret`, a random `email_salt`, and the
 Anthropic key). Never commit this file, it's already in `.gitignore`.
 
@@ -101,7 +102,7 @@ streamlit run streamlit_app.py
    manually from the Admin page).
 4. From the Admin page, generate the synopsis for each store. View results
    on the Dashboard page, department heads and the GM see whichever
-   store(s) they're granted in `ACCESS`.
+   store(s) they're granted in `esi.access`.
 5. Use your browser's print function on the Dashboard page for a clean,
    printable copy, Streamlit's own chrome is hidden automatically when
    printing.
@@ -111,7 +112,7 @@ streamlit run streamlit_app.py
 ```
 streamlit_app.py     Entry point: login gate, role check, navigation
 lib/
-  db.py              Snowflake connection helpers
+  db.py              Supabase (Postgres) connection helpers
   security.py        Email hashing, domain check
   queries.py         All SQL
   synopsis.py         Claude-based theme/sentiment/flagged-comment generation
@@ -120,5 +121,5 @@ views/
   dashboard.py       Leadership dashboard
   admin.py           Cycle management + synopsis regeneration
 sql/
-  schema.sql         Snowflake DDL + admin seed rows
+  schema.sql         Postgres DDL + admin seed rows, run in Supabase's SQL Editor
 ```

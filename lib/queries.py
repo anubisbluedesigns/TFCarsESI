@@ -1,5 +1,5 @@
 """All SQL for Twin Falls Cars ESI lives here, so lib.db stays generic and
-the Streamlit pages stay free of raw SQL."""
+the Streamlit pages stay free of raw SQL. Targets Postgres (Supabase)."""
 
 import datetime as dt
 
@@ -22,7 +22,7 @@ def get_open_cycle():
         SELECT CYCLE_ID, LABEL, START_DATE, END_DATE
         FROM CYCLES
         WHERE STATUS = 'open'
-          AND CURRENT_DATE() BETWEEN START_DATE AND END_DATE
+          AND CURRENT_DATE BETWEEN START_DATE AND END_DATE
         ORDER BY CYCLE_ID DESC LIMIT 1
         """
     )
@@ -60,7 +60,7 @@ def create_cycle(label: str, start_date: dt.date, end_date: dt.date, created_by:
 def close_cycle(cycle_id: int):
     db.execute(
         """
-        UPDATE CYCLES SET STATUS = 'closed', CLOSED_AT = CURRENT_TIMESTAMP()
+        UPDATE CYCLES SET STATUS = 'closed', CLOSED_AT = NOW()
         WHERE CYCLE_ID = %s
         """,
         (cycle_id,),
@@ -104,14 +104,11 @@ def record_submission(email_hash: str, cycle_id: int, store: str, department: st
         ),
         (
             """
-            MERGE INTO DEPARTMENT_TALLY AS tgt
-            USING (SELECT %s AS CYCLE_ID, %s AS STORE, %s AS DEPARTMENT) AS src
-            ON tgt.CYCLE_ID = src.CYCLE_ID AND tgt.STORE = src.STORE AND tgt.DEPARTMENT = src.DEPARTMENT
-            WHEN MATCHED THEN UPDATE SET
-                SUBMITTED_COUNT = tgt.SUBMITTED_COUNT + 1,
-                LAST_SUBMITTED_AT = CURRENT_TIMESTAMP()
-            WHEN NOT MATCHED THEN INSERT (CYCLE_ID, STORE, DEPARTMENT, SUBMITTED_COUNT, LAST_SUBMITTED_AT)
-                VALUES (src.CYCLE_ID, src.STORE, src.DEPARTMENT, 1, CURRENT_TIMESTAMP())
+            INSERT INTO DEPARTMENT_TALLY (CYCLE_ID, STORE, DEPARTMENT, SUBMITTED_COUNT, LAST_SUBMITTED_AT)
+            VALUES (%s, %s, %s, 1, NOW())
+            ON CONFLICT (CYCLE_ID, STORE, DEPARTMENT) DO UPDATE SET
+                SUBMITTED_COUNT = DEPARTMENT_TALLY.SUBMITTED_COUNT + 1,
+                LAST_SUBMITTED_AT = NOW()
             """,
             (cycle_id, store, department),
         ),
@@ -155,7 +152,7 @@ def get_cycle_kpis(cycle_id: int, store: str):
         SELECT
             AVG(Q1_SCORE) AS BUY_AVG,
             AVG(Q2_SCORE) AS WORK_AVG,
-            AVG(IFF(Q3_ANSWER, 1, 0)) * 100 AS SERVICE_YES_PCT,
+            AVG(CASE WHEN Q3_ANSWER THEN 1 ELSE 0 END) * 100 AS SERVICE_YES_PCT,
             AVG(Q4_SCORE) AS OVERALL_AVG,
             COUNT(*) AS RESPONSE_COUNT
         FROM RESPONSES WHERE CYCLE_ID = %s AND STORE = %s
@@ -206,18 +203,13 @@ def get_synopsis(cycle_id: int, store: str):
 def save_synopsis(cycle_id: int, store: str, themes_json: str, flagged_json: str, summary_text: str):
     db.execute(
         """
-        MERGE INTO SYNOPSIS AS tgt
-        USING (SELECT %s AS CYCLE_ID, %s AS STORE) AS src
-        ON tgt.CYCLE_ID = src.CYCLE_ID AND tgt.STORE = src.STORE
-        WHEN MATCHED THEN UPDATE SET
-            GENERATED_AT = CURRENT_TIMESTAMP(), THEMES_JSON = PARSE_JSON(%s),
-            FLAGGED_JSON = PARSE_JSON(%s), SUMMARY_TEXT = %s
-        WHEN NOT MATCHED THEN INSERT (CYCLE_ID, STORE, THEMES_JSON, FLAGGED_JSON, SUMMARY_TEXT)
-            VALUES (src.CYCLE_ID, src.STORE, PARSE_JSON(%s), PARSE_JSON(%s), %s)
+        INSERT INTO SYNOPSIS (CYCLE_ID, STORE, THEMES_JSON, FLAGGED_JSON, SUMMARY_TEXT)
+        VALUES (%s, %s, %s::jsonb, %s::jsonb, %s)
+        ON CONFLICT (CYCLE_ID, STORE) DO UPDATE SET
+            GENERATED_AT = NOW(),
+            THEMES_JSON = EXCLUDED.THEMES_JSON,
+            FLAGGED_JSON = EXCLUDED.FLAGGED_JSON,
+            SUMMARY_TEXT = EXCLUDED.SUMMARY_TEXT
         """,
-        (
-            cycle_id, store,
-            themes_json, flagged_json, summary_text,
-            themes_json, flagged_json, summary_text,
-        ),
+        (cycle_id, store, themes_json, flagged_json, summary_text),
     )
