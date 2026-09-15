@@ -17,5 +17,9 @@ def hash_email(email: str) -> str:
 
 
 def is_allowed_domain(email: str) -> bool:
-    allowed = st.secrets["esi"]["allowed_domain"].lower()
-    return email.strip().lower().endswith("@" + allowed)
+    """True if the email's domain is one of the dealership group's Workspace
+    domains (the group spans more than one, e.g. twinfallscars.com and
+    twinfalls-chevy.com)."""
+    allowed = st.secrets["esi"]["allowed_domains"]
+    normalized = email.strip().lower()
+    return any(normalized.endswith("@" + domain.strip().lower()) for domain in allowed)
