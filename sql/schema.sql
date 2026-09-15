@@ -70,6 +70,44 @@ CREATE TABLE IF NOT EXISTS responses (
     submitted_at   TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
 
+-- Twice-daily snapshot of department_tally for OPEN cycles only. The
+-- dashboard reads this instead of the live counts while a cycle is open,
+-- so the completion count only ever changes at two fixed times a day
+-- (7am/2pm Mountain) rather than the instant someone submits -- that way
+-- nobody can spot "the count just moved" and connect it to who they saw
+-- step away from their desk a moment earlier, which matters most in small
+-- departments. Refreshed by pg_cron, see the schedule below.
+CREATE TABLE IF NOT EXISTS tally_snapshot (
+    cycle_id         BIGINT NOT NULL REFERENCES cycles(cycle_id),
+    store            TEXT NOT NULL,
+    department       TEXT NOT NULL,
+    submitted_count  INTEGER NOT NULL,
+    snapshot_at      TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    PRIMARY KEY (cycle_id, store, department)
+);
+
+CREATE OR REPLACE FUNCTION refresh_tally_snapshot() RETURNS void AS $$
+BEGIN
+    INSERT INTO esi.tally_snapshot (cycle_id, store, department, submitted_count, snapshot_at)
+    SELECT dt.cycle_id, dt.store, dt.department, dt.submitted_count, NOW()
+    FROM esi.department_tally dt
+    JOIN esi.cycles c ON c.cycle_id = dt.cycle_id
+    WHERE c.status = 'open'
+    ON CONFLICT (cycle_id, store, department) DO UPDATE SET
+        submitted_count = EXCLUDED.submitted_count,
+        snapshot_at = EXCLUDED.snapshot_at;
+END;
+$$ LANGUAGE plpgsql;
+
+-- Requires the pg_cron extension (Supabase dashboard -> Database ->
+-- Extensions -> enable "pg_cron"). Times are UTC; 13:00/20:00 UTC is
+-- 7am/2pm Mountain Daylight Time. Mountain Standard Time (winter) is one
+-- hour behind MDT, so the snapshot will land around 6am/1pm local time
+-- for the few weeks either side of the DST changeover -- close enough for
+-- a progress check, adjust the two schedule times below if that matters.
+SELECT cron.schedule('esi-tally-morning', '0 13 * * *', 'SELECT esi.refresh_tally_snapshot();');
+SELECT cron.schedule('esi-tally-afternoon', '0 20 * * *', 'SELECT esi.refresh_tally_snapshot();');
+
 -- AI-generated synopsis per cycle + store. Regenerable by an admin without
 -- re-collecting data.
 CREATE TABLE IF NOT EXISTS synopsis (
@@ -91,6 +129,7 @@ ALTER TABLE cycles ENABLE ROW LEVEL SECURITY;
 ALTER TABLE access ENABLE ROW LEVEL SECURITY;
 ALTER TABLE submission_gate ENABLE ROW LEVEL SECURITY;
 ALTER TABLE department_tally ENABLE ROW LEVEL SECURITY;
+ALTER TABLE tally_snapshot ENABLE ROW LEVEL SECURITY;
 ALTER TABLE responses ENABLE ROW LEVEL SECURITY;
 ALTER TABLE synopsis ENABLE ROW LEVEL SECURITY;
 

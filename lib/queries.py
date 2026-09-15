@@ -146,6 +146,18 @@ def get_department_tally(cycle_id: int, store: str):
     )
 
 
+def get_tally_snapshot(cycle_id: int, store: str):
+    """The last twice-daily snapshot for an OPEN cycle -- deliberately not
+    live, see the comment on the tally_snapshot table."""
+    return db.query(
+        """
+        SELECT DEPARTMENT, SUBMITTED_COUNT, SNAPSHOT_AT
+        FROM TALLY_SNAPSHOT WHERE CYCLE_ID = %s AND STORE = %s
+        """,
+        (cycle_id, store),
+    )
+
+
 def get_cycle_kpis(cycle_id: int, store: str):
     df = db.query(
         """

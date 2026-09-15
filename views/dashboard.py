@@ -22,9 +22,24 @@ def render():
         store = stores[0]
         st.caption(queries.STORE_LABELS[store])
 
+    open_cycle = queries.get_open_cycle()
+    if open_cycle is not None:
+        st.subheader(f"In progress: {open_cycle['LABEL']}")
+        snapshot = queries.get_tally_snapshot(int(open_cycle["CYCLE_ID"]), store)
+        if snapshot.empty:
+            st.caption("No completion snapshot yet, the first one lands at the next scheduled update (7am/2pm).")
+        else:
+            for row in snapshot.itertuples():
+                st.write(f"**{queries.DEPARTMENT_LABELS.get(row.DEPARTMENT, row.DEPARTMENT)}** - {row.SUBMITTED_COUNT} submitted")
+            st.caption(
+                f"As of {snapshot.iloc[0]['SNAPSHOT_AT']}. Updates twice a day (not live), "
+                "so an individual submission can't be tied to the moment the count changes."
+            )
+        st.divider()
+
     closed_cycles = queries.list_closed_cycles()
     if closed_cycles.empty:
-        st.info("No survey cycle has closed yet, results appear here once one does.")
+        st.info("No survey cycle has closed yet, full results appear here once one does.")
         return
 
     cycle_options = {f"{row.LABEL} ({row.START_DATE})": row.CYCLE_ID for row in closed_cycles.itertuples()}
@@ -71,7 +86,7 @@ def render():
     st.subheader("Completion this cycle")
     tally = queries.get_department_tally(cycle_id, store)
     for row in tally.itertuples():
-        st.write(f"**{queries.DEPARTMENT_LABELS.get(row.DEPARTMENT, row.DEPARTMENT)}** — {row.SUBMITTED_COUNT} submitted")
+        st.write(f"**{queries.DEPARTMENT_LABELS.get(row.DEPARTMENT, row.DEPARTMENT)}** - {row.SUBMITTED_COUNT} submitted")
 
     st.subheader("Comment themes and flagged feedback")
     synopsis = queries.get_synopsis(cycle_id, store)
@@ -88,7 +103,7 @@ def render():
         for i, theme in enumerate(themes):
             with chip_cols[i % len(chip_cols)]:
                 dot = {"positive": "\U0001f7e2", "mixed": "\U0001f7e1", "negative": "\U0001f534"}.get(theme.get("sentiment"), "⚪")
-                st.write(f"{dot} **{theme.get('name')}** — {theme.get('count')} mentions")
+                st.write(f"{dot} **{theme.get('name')}** - {theme.get('count')} mentions")
 
         flagged = synopsis["FLAGGED_JSON"] or []
         if flagged:
@@ -96,7 +111,7 @@ def render():
             for item in flagged:
                 with st.container(border=True):
                     st.write(f"“{item.get('quote')}”")
-                    st.caption(f"{item.get('department', '')} — {item.get('reason', '')}")
+                    st.caption(f"{item.get('department', '')} - {item.get('reason', '')}")
 
     st.divider()
     st.caption("Use your browser's print function for a clean, printable copy of this report.")
