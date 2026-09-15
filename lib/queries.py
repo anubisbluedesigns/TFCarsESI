@@ -158,6 +158,12 @@ def get_tally_snapshot(cycle_id: int, store: str):
     )
 
 
+def refresh_tally_snapshot_now():
+    """Admin-triggered, out-of-schedule snapshot refresh, for verifying the
+    pipeline works without waiting for the next 7am/2pm run."""
+    db.execute("SELECT REFRESH_TALLY_SNAPSHOT()")
+
+
 def get_cycle_kpis(cycle_id: int, store: str):
     df = db.query(
         """

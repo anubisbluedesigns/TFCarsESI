@@ -26,6 +26,9 @@ def render():
         if st.button("Close this cycle now"):
             queries.close_cycle(int(open_cycle["CYCLE_ID"]))
             st.rerun()
+        if st.button("Refresh completion snapshot now"):
+            queries.refresh_tally_snapshot_now()
+            st.success("Snapshot refreshed, check the Dashboard page.")
     else:
         st.info("No cycle is currently open.")
         with st.form("new_cycle_form"):
