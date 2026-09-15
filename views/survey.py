@@ -33,13 +33,19 @@ def render():
         icon="ℹ️",
     )
 
+    auto_store = queries.store_from_email(st.session_state["email"])
+
     with st.form("survey_form", clear_on_submit=False):
-        store = st.radio(
-            "Which store do you work for?",
-            options=queries.STORES,
-            format_func=lambda s: queries.STORE_LABELS[s],
-            index=None,
-        )
+        if auto_store:
+            store = auto_store
+            st.caption(f"Store: {queries.STORE_LABELS[store]}")
+        else:
+            store = st.radio(
+                "Which store do you work for?",
+                options=queries.STORES,
+                format_func=lambda s: queries.STORE_LABELS[s],
+                index=None,
+            )
         department = st.radio(
             "Which department are you currently working in?",
             options=queries.DEPARTMENTS,

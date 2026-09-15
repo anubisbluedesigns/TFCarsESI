@@ -13,6 +13,21 @@ DEPARTMENT_LABELS = {
     "service": "Service / Parts / BDC service / Accounting Office",
 }
 
+# Domains that identify a single store. twinfallscars.com is the shared
+# umbrella domain and deliberately has no entry here -- those employees are
+# still asked which store, rather than something more specific (like a
+# building or department qualifier) that would narrow the anonymity pool
+# further than it needs to.
+STORE_DOMAINS = {
+    "twinfalls-subaru.com": "subaru",
+    "twinfalls-chevy.com": "chevy",
+}
+
+
+def store_from_email(email: str) -> str | None:
+    domain = email.strip().lower().rsplit("@", 1)[-1]
+    return STORE_DOMAINS.get(domain)
+
 
 # ---------- Cycles ----------
 
