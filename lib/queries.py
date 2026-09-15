@@ -190,6 +190,54 @@ def get_open_text(cycle_id: int, store: str):
     )
 
 
+# ---------- Test cleanup ----------
+# For clearing out test submissions made while trying out the survey, so
+# they don't skew real results. Responses have no identity to filter by
+# (by design), so this works by browsing raw rows, not "delete my data."
+
+def list_responses(cycle_id: int, store: str):
+    return db.query(
+        """
+        SELECT RESPONSE_ID, DEPARTMENT, Q1_SCORE, Q2_SCORE, Q3_ANSWER, Q4_SCORE, SUBMITTED_AT
+        FROM RESPONSES WHERE CYCLE_ID = %s AND STORE = %s
+        ORDER BY SUBMITTED_AT DESC
+        """,
+        (cycle_id, store),
+    )
+
+
+def delete_response(response_id: int):
+    """Deletes one response and decrements its department's tally to match,
+    as one transaction."""
+    df = db.query(
+        "SELECT CYCLE_ID, STORE, DEPARTMENT FROM RESPONSES WHERE RESPONSE_ID = %s",
+        (response_id,),
+    )
+    if df.empty:
+        return
+    row = df.iloc[0]
+    db.execute_many([
+        ("DELETE FROM RESPONSES WHERE RESPONSE_ID = %s", (response_id,)),
+        (
+            """
+            UPDATE DEPARTMENT_TALLY SET SUBMITTED_COUNT = GREATEST(SUBMITTED_COUNT - 1, 0)
+            WHERE CYCLE_ID = %s AND STORE = %s AND DEPARTMENT = %s
+            """,
+            (int(row["CYCLE_ID"]), row["STORE"], row["DEPARTMENT"]),
+        ),
+    ])
+
+
+def clear_my_gate(email_hash: str, cycle_id: int):
+    """Lets one person (identified only by their own hash, computed
+    client-side from their own email) retake the current cycle's survey
+    after testing it."""
+    db.execute(
+        "DELETE FROM SUBMISSION_GATE WHERE EMAIL_HASH = %s AND CYCLE_ID = %s",
+        (email_hash, cycle_id),
+    )
+
+
 # ---------- Synopsis ----------
 
 def get_synopsis(cycle_id: int, store: str):

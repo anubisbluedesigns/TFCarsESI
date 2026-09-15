@@ -7,6 +7,7 @@ import datetime as dt
 import streamlit as st
 
 from lib import queries
+from lib.security import hash_email
 from lib.synopsis import generate_synopsis
 
 
@@ -44,6 +45,47 @@ def render():
 
     with st.expander("Cycle history"):
         st.dataframe(queries.list_cycles(), hide_index=True, use_container_width=True)
+
+    st.divider()
+    st.subheader("Test cleanup")
+    st.caption(
+        "Responses have no identity attached to them (by design), so this is a raw list, "
+        "not \"your\" submissions. Delete rows you recognize as test data before real "
+        "results come in, that keeps the department tally and dashboard accurate."
+    )
+
+    all_cycles = queries.list_cycles()
+    if all_cycles.empty:
+        st.caption("No cycles yet.")
+    else:
+        tc_cycle_options = {f"{row.LABEL} ({row.START_DATE}, {row.STATUS})": row.CYCLE_ID for row in all_cycles.itertuples()}
+        tc_chosen = st.selectbox("Cycle", options=list(tc_cycle_options.keys()), key="tc_cycle_select")
+        tc_cycle_id = int(tc_cycle_options[tc_chosen])
+        tc_store = st.selectbox(
+            "Store", options=stores or queries.STORES, format_func=lambda s: queries.STORE_LABELS[s], key="tc_store_select"
+        )
+
+        responses = queries.list_responses(tc_cycle_id, tc_store)
+        if responses.empty:
+            st.caption("No responses recorded for this cycle and store yet.")
+        else:
+            for row in responses.itertuples():
+                cols = st.columns([3, 1, 1, 1, 1, 2, 1])
+                cols[0].write(queries.DEPARTMENT_LABELS.get(row.DEPARTMENT, row.DEPARTMENT))
+                cols[1].write(f"Q1: {row.Q1_SCORE}")
+                cols[2].write(f"Q2: {row.Q2_SCORE}")
+                cols[3].write("Svc: Y" if row.Q3_ANSWER else "Svc: N")
+                cols[4].write(f"Q4: {row.Q4_SCORE}")
+                cols[5].write(str(row.SUBMITTED_AT))
+                if cols[6].button("Delete", key=f"del_{row.RESPONSE_ID}"):
+                    queries.delete_response(int(row.RESPONSE_ID))
+                    st.rerun()
+
+        if open_cycle is not None and int(open_cycle["CYCLE_ID"]) == tc_cycle_id:
+            st.write("")
+            if st.button("Let me retake this cycle's survey"):
+                queries.clear_my_gate(hash_email(st.session_state["email"]), tc_cycle_id)
+                st.success("Done, you can go back to the Survey page and submit again.")
 
     st.divider()
     st.subheader("Regenerate synopsis")
