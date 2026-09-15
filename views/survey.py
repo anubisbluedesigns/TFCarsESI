@@ -41,7 +41,7 @@ def render():
             st.caption(f"Store: {queries.STORE_LABELS[store]}")
         else:
             store = st.radio(
-                "Which store do you work for?",
+                "Which store would you like your survey counted toward?",
                 options=queries.STORES,
                 format_func=lambda s: queries.STORE_LABELS[s],
                 index=None,
