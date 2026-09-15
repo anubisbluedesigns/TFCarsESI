@@ -48,11 +48,11 @@ st.session_state["email"] = email
 st.session_state["role"] = role
 st.session_state["stores"] = stores
 
-pages = [st.Page(survey.render, title="Survey", icon="\U0001f4dd", default=True)]
+pages = [st.Page(survey.render, title="Survey", icon="\U0001f4dd", url_path="survey", default=True)]
 if role in ("admin", "viewer"):
-    pages.append(st.Page(dashboard.render, title="Dashboard", icon="\U0001f4ca"))
+    pages.append(st.Page(dashboard.render, title="Dashboard", icon="\U0001f4ca", url_path="dashboard"))
 if role == "admin":
-    pages.append(st.Page(admin.render, title="Admin", icon="\U0001f6e0️"))
+    pages.append(st.Page(admin.render, title="Admin", icon="\U0001f6e0️", url_path="admin"))
 
 with st.sidebar:
     st.caption(f"Signed in as {email}")
